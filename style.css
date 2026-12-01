@@ -456,7 +456,8 @@ body {
   object-fit: contain;
 }
 html:not(.day) .timeline-marker img[src$="/xmu.svg"] {
-  filter: brightness(2.5);
+  /* End the white backing underneath the blue outer ring. */
+  background: radial-gradient(circle closest-side, #fff 94%, transparent 96%);
 }
 .timeline-heading {
   display: flex;
