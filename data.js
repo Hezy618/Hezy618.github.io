@@ -45,20 +45,28 @@ const SITE = {
     "I previously completed a six-month internship as an LLM Algorithm Engineer at Meituan, where I worked on SFT, multi-turn dialogue Agent RL, and OPD for a customer-service language model.",
   ],
 
-  /* ---------- 实习 / 工作经历 ---------- */
+  /* ---------- 经历时间线（按开始时间倒序，求学和实习用同一结构） ---------- */
   experience: [
     {
-      role: "LLM Algorithm Engineer Intern",
-      org: "Meituan · Core Local Commerce",
-      period: "2026.03 – 2026.09",
-      desc: "Responsible for post-training of the customer-service LLM, with hands-on experience in SFT, multi-turn dialogue Agent RL, and OPD.",
+      institution: "Meituan",
+      logo: "assets/institutions/meituan.svg",
+      period: "Mar – Sep 2026",
+      focus: "LLM Algorithm Engineer Intern · Core Local Commerce",
+      details: "Customer-service LLM post-training · SFT · Multi-turn Dialogue Agent RL · OPD",
     },
-  ],
-
-  /* ---------- 教育经历 ---------- */
-  education: [
-    { period: "2024 – 2027", degree: "M.S. in Computer Science and Technology", school: "Xiamen University" },
-    { period: "2020 – 2024", degree: "B.Eng. in Computer Science and Technology", school: "Wuhan University of Science and Technology (Rank 2/255, recommended admission to Xiamen University)" },  // 保研
+    {
+      institution: "Xiamen University",
+      logo: "assets/institutions/xmu.svg",
+      period: "2024 – 2027",
+      focus: "M.S. in Computer Science and Technology · School of Informatics",
+    },
+    {
+      institution: "Wuhan University of Science and Technology",
+      logo: "assets/institutions/wust.svg", // https://www.wust.edu.cn/xywh/xh.htm
+      period: "2020 – 2024",
+      focus: "B.Eng. in Computer Science and Technology",
+      details: "Ranked 2nd of 255 · Recommended for graduate admission to Xiamen University",
+    },
   ],
 
   /* ---------- 评级徽章的跳转链接（按徽章文字前缀匹配，点击徽章即可跳转） ---------- */

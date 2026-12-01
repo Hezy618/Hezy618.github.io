@@ -135,16 +135,20 @@
   (SITE.bio || []).forEach((p) => bio.appendChild(el("p", null, esc(p))));
 
   /* 实习经历 */
-  const expList = $("#exp-list");
-  (SITE.experience || []).forEach((e) => {
-    expList.appendChild(el("div", "exp-item",
-      `<div class="exp-head">
-         <span><span class="exp-role">${esc(e.role)}</span> <span class="exp-org">@ ${esc(e.org)}</span></span>
-         <span class="exp-period">${esc(e.period)}</span>
-       </div>
-       ${e.desc ? `<p class="exp-desc">${esc(e.desc)}</p>` : ""}`));
+  const timeline = $("#experience-timeline");
+  (SITE.experience || []).forEach(({ institution, logo, period, focus, details }) => {
+    timeline.appendChild(el("li", "timeline-entry", `
+      <span class="timeline-marker" aria-hidden="true">
+        <img src="${esc(logo)}" width="32" height="32" alt="" decoding="async">
+      </span>
+      <div class="timeline-heading">
+        <h3>${esc(institution)}</h3>
+        <span class="timeline-period">${esc(period)}</span>
+      </div>
+      <p class="timeline-focus">${esc(focus)}</p>
+      ${details ? `<p class="timeline-details">${esc(details)}</p>` : ""}`));
   });
-  if (!(SITE.experience || []).length) $("#experience").style.display = "none";
+  if (!timeline.childElementCount) $("#experience").hidden = true;
 
   /* Publications */
   function badgeClass(level) {
@@ -223,13 +227,7 @@
   });
   if (!(SITE.publications || []).length) $("#publications").style.display = "none";
 
-  /* Education & Awards */
-  const eduList = $("#edu-list");
-  (SITE.education || []).forEach((e) => {
-    eduList.appendChild(el("li", null,
-      `<span class="edu-period">${esc(e.period)}</span>${esc(e.degree)}, ${esc(e.school)}`));
-  });
-
+  /* Awards */
   const awardList = $("#award-list");
   (SITE.awards || []).forEach((a) => awardList.appendChild(el("li", null, esc(a))));
   if (!(SITE.awards || []).length) $("#awards").style.display = "none";
