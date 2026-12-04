@@ -169,7 +169,7 @@ const SITE = {
   ],
 
   games: [
-    { title: "Wild Meridian · 星际野地", desc: "Survey three worlds, build powered outposts, and fly your own ship between planets.", href: "deep-space/" },
+    { title: "Wild Meridian", desc: "Survey three worlds, build powered outposts, and fly your own ship between planets.", href: "deep-space/" },
   ],
 
   /* ---------- 页脚 ---------- */
