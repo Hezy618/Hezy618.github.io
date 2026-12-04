@@ -5,6 +5,9 @@ export const worlds = [
     rock:'#304454', dust:'#718b97', frost:'#b9d8dd', air:'#66aed9', accent:'#9ae9ff' },
   { id:'veil', name:'翡翠幕', biome:'层状矿脊', radius:3260, center:[-15800,8890,-17200], seed:91, gravity:6.8, pressure:.81, scaleHeight:162, temperature:17,
     rock:'#344239', dust:'#687a50', frost:'#b1ac73', air:'#88d189', accent:'#bae888' },
+  { id:'noctis', name:'夜汐', biome:'风暴海岸 · 三座城邦', radius:2840, center:[-8400,3710,15180], seed:167,
+    gravity:5.6, pressure:.91, scaleHeight:185, temperature:11,
+    rock:'#252636', dust:'#424658', frost:'#747a93', air:'#6988ce', accent:'#e7aafe' },
 ];
 export const habitat = {
   ember:{ plant:'铜羽蓟', animal:'赤脊跖兽', leaf:0x8f9c58, shoot:0xe4ae75, skin:0x9d674b, trim:0xf4c18d },

@@ -1,27 +1,18 @@
 import * as T from './vendor/three.module.min.js';
-import { mesh, block, bevel, canvasTexture, seeded, tube } from './mesh.js';
+import { mesh, block, bevel, tube } from './mesh.js';
 
-const random = seeded(51);
+import {pressureSleeve} from './pressure-fabric.js';
 
-function materials() {
-  const weave = canvasTexture(128, 128, ctx => {
-    const image = ctx.createImageData(128, 128);
-    for (let i = 0; i < 128 * 128; i++) {
-      const x = i % 128, y = Math.floor(i / 128);
-      const v = 184 + (x % 3 === y % 3 ? 32 : 0) + random() * 25;
-      image.data.set([v, v, v, 255], i * 4);
-    }
-    ctx.putImageData(image, 0, 0);
-  });
-  weave.wrapS = weave.wrapT = T.RepeatWrapping;
-  weave.repeat.set(3, 3);
+import {acquireEvaSurfaces,textile,enamel} from './eva-materials.js';
+
+function materials(scans){
   return {
-    suit: new T.MeshStandardMaterial({ color: 0xb9b8ae, map: weave, bumpMap: weave, bumpScale: .019, roughness: .99 }),
-    inset: new T.MeshStandardMaterial({ color: 0x383e4b, map: weave, roughness: .87 }),
-    joint: new T.MeshStandardMaterial({ color: 0x444b55, roughness: .67, metalness: .18 }),
-    metal: new T.MeshStandardMaterial({ color: 0xb9c4d2, metalness: .53, roughness: .42 }),
-    stripe: new T.MeshStandardMaterial({ color: 0xb07143, roughness: .88 }),
-    lit: new T.MeshBasicMaterial({ color: 0x81e2ff }),
+    suit:textile(scans.weave,0xf0deb6,{repeat:2.8,relief:1.12,sheen:.26}),
+    inset:textile(scans.grip,0x3d4145,{repeat:1.45,relief:.95}),
+    joint:textile(scans.grip,0x55514b,{repeat:1.27,relief:.78}),
+    metal:enamel(0xafbbc2,.34,.62),
+    stripe:textile(scans.weave,0x753b31,{repeat:2.6,relief:.7,sheen:.13}),
+    lit:new T.MeshBasicMaterial({color:0x81e2ff}),
   };
 }
 
@@ -31,17 +22,15 @@ function capsule(group, material, radius, length, x, y, z) {
 
 function glove(side, m) {
   const arm = new T.Group();
-  const sleeve = mesh(arm, new T.LatheGeometry([
-    new T.Vector2(.09, -.36), new T.Vector2(.139, -.31), new T.Vector2(.137, -.13),
-    new T.Vector2(.115, .01), new T.Vector2(.090, .13), new T.Vector2(.084, .24),
-    new T.Vector2(.079, .29), new T.Vector2(.06, .3),
-  ], 24), m.suit, 0, -.2, 0);
-  sleeve.scale.z = .87;
-  for (let n = 0; n < 9; n++) {
-    const size = .101 + .0035 * n;
-    const seam = mesh(arm, new T.TorusGeometry(size, .008, 6, 24), m.inset, 0, .06 - n * .037, 0);
-    seam.rotation.x = Math.PI / 2;
-    seam.scale.y = .85;
+  mesh(arm,pressureSleeve([[-.36,.090],[-.31,.139],[-.13,.137],[.01,.115],
+    [.13,.090],[.24,.084],[.29,.079],[.30,.06]],.87,8,.009),m.suit,0,-.2,0);
+  for(const edge of [-1,1]){
+    for(let seam=0;seam<12;seam++){
+      const t=seam/11;
+      mesh(arm,bevel(.007,.013,.004,.0018),m.metal,edge*(.132-t*.039),-.46+t*.46,.026+.015*Math.sin(t*3.1));
+    }
+    tube(arm,m.inset,[[edge*.135,-.47,.011],[edge*.131,-.33,.023],
+      [edge*.107,-.16,.013],[edge*.084,-.02,.008],[edge*.077,.07,.006]],.004,true);
   }
   for (const [y, radius, width, material] of [[.083, .095, .042, m.stripe], [.107, .087, .012, m.metal], [.129, .085, .018, m.joint]]) {
     const ring = mesh(arm, new T.CylinderGeometry(radius, radius, width, 24), material, 0, y, 0);
@@ -53,6 +42,8 @@ function glove(side, m) {
   mesh(hand, bevel(.154, .16, .102, .036), m.suit, 0, .048, 0);
   mesh(hand, bevel(.124, .095, .021, .009), m.joint, 0, .071, .053);
   mesh(hand, bevel(.112, .051, .024, .009), m.suit, 0, .084, .067);
+  mesh(hand, bevel(.101,.027,.018,.006),m.stripe,0,.051,.067);
+  for(const x of [-.052,.052])mesh(hand,new T.SphereGeometry(.008,8,6),m.metal,x,.050,.065);
   for (let n = 0; n < 3; n++) block(hand, m.stripe, side * (.014 + n * .013), .086, .081, .006, .025, .003);
   const fingers = [];
   for (const [n, length] of [.075, .092, .086, .066].entries()) {
@@ -67,6 +58,8 @@ function glove(side, m) {
     finger.add(tip);
     capsule(tip, m.joint, .016, length * .24, 0, .014, 0);
     capsule(tip, m.suit, .014, length * .15, 0, .027, .006);
+    const knuckle=mesh(finger,new T.SphereGeometry(1,12,8),m.joint,0,.013,.012);
+    knuckle.scale.set(.014,.017,.008);
     fingers.push({finger,tip});
   }
   const thumb = capsule(hand, m.inset, .022, .067, -side * .071, .041, -.013);
@@ -95,17 +88,23 @@ export function createSuit(reducedMotion) {
   const key = new T.DirectionalLight(0xffe7cc, 2.1);
   key.position.set(-2, 3, 2);
   scene.add(key);
-  const m = materials();
+  const scans=acquireEvaSurfaces(),m=materials(scans);
   const hands = [-1, 1].map(side => {
     const hand = glove(side, m);
     scene.add(hand.arm);
     return hand;
   });
+  const grip=new T.Group();grip.position.set(-.012,.097,-.035);hands[1].hand.add(grip);
   let phase=0, effort=0, airborne=0, impact=0, action='', age=0, breath=0, lateral=0, weight=0;
   const duration={mine:.54,scan:.88,observe:.77,build:.50};
   const light=new T.Vector3();
   return {
-    scene,camera,
+    scene,camera,hand:grip,
+    dispose(){
+      scans.release();
+      scene.traverse(n=>{if(n.isMesh)n.geometry.dispose();});
+      for(const material of Object.values(m))material.dispose();
+    },
     reset(){phase=effort=airborne=impact=age=breath=lateral=weight=0;action='';},
     gesture(name='mine'){action=name;age=0;},
     light(sun,toView,incidence){
@@ -145,10 +144,17 @@ export function createSuit(reducedMotion) {
         arm.rotation.set(-.87-gait*.33-express*(prep?.38:.58)+motion.pitch*.078+airborne*.2-impact*.25*scale,
           side*-.244+express*side*.30+lateral*.13*scale,side*.129+gait*.091+express*side*.20);
         hand.rotation.set(.094+gait*.19-express*.42+impact*.15*scale,side*express*.11,-lateral*.14*scale);
+        if(motion.armed){
+          if(index===1){
+            arm.position.x*=.82;arm.position.y+=.06+(motion.recoil||0)*.024;arm.position.z+=.13+(motion.recoil||0)*.055;
+            arm.rotation.x+=.24;
+            grip.rotation.set(-arm.rotation.x-hand.rotation.x-.10,-arm.rotation.y+.32,-arm.rotation.z);
+          }else{arm.position.x*=.68;arm.position.y-=.025;}
+        }
         thumb.rotation.x=-.45-.20*effort+express*.32;
         thumbPad.rotation.x=-.59-.17*effort+express*.45;
         for(const [n,{finger,tip}] of fingers.entries()){
-          const curl=.34+.30*effort+.035*n+(airborne*.14);
+          const curl=(motion.armed&&index===1?.72:.34)+.30*effort+.035*n+(airborne*.14);
           finger.rotation.x=-curl+express*(prep?.48:.37)*(1-n*.058);
           tip.rotation.x=-.43-.27*effort+express*.42;
         }

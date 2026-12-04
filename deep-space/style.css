@@ -188,3 +188,80 @@ kbd {
 @media (min-width:741px) and (max-width:930px) {
   #app[data-mode="flight"] .mission,#app[data-mode="seat"] .mission { top:112px; }
 }
+
+#app[data-mode="station"] #readouts { left:clamp(11px,3vw,40px);transform:none; }
+#app:is([data-mode="berth"],[data-mode="docking"],[data-mode="undocking"]) #readouts {
+  bottom:auto;top:70px;padding:5px 10px;border-radius:5px;font-size:.74rem;
+}
+#app:is([data-mode="berth"],[data-mode="docking"],[data-mode="undocking"]) #prompt { bottom:40%; }
+#app:is([data-mode="berth"],[data-mode="docking"],[data-mode="undocking"]) #notice { bottom:33%; }
+.person-card{padding:14px 17px;background:#10282c;border-left:2px solid #abdbcc;line-height:1.65}
+.person-card>p:last-child{margin:0}
+.market-status{color:#b1e6dc;font-size:.92rem;margin:0 0 20px;font-weight:700}
+.contract-cancel{margin-top:16px}
+@media(max-width:740px){
+  #app[data-mode="station"] #readouts { left:50%;transform:translateX(-50%); }
+  #app:is([data-mode="berth"],[data-mode="docking"],[data-mode="undocking"]) #readouts {
+    top:172px;left:auto;right:11px;transform:none;max-width:calc(100% - 112px);
+  }
+}
+
+#docking-hud {
+  display:grid;gap:8px;position:absolute;left:50%;top:30%;transform:translateX(-50%);
+  max-width:75%;min-width:176px;padding:10px 14px;border-top:1px solid #9ad8c5;
+  border-radius:4px;background:#0c1f23e6;text-align:center;color:#c2eae0;
+  font: .82rem ui-monospace,monospace;
+}
+#docking-progress { width:100%;height:5px;accent-color:#a0e3ca; }
+
+@media (pointer:coarse) {
+  #app[data-mode="station"] #touch :is([data-key="Space"],#touch-scan),
+  #app[data-mode="berth"] #touch :is(.move,[data-key="Space"],#touch-scan),
+  #app:is([data-mode="docking"],[data-mode="undocking"]) #touch { display:none; }
+  #app[data-mode="berth"] #touch { justify-content:flex-end; }
+}
+
+#start-city,#start-noctis{margin:9px 0 0 7px;border-color:#9ecac688;color:#d2e7df;background:#0a2528e6}
+#weapon-readout{position:absolute;top:calc(50% + 23px);left:50%;transform:translateX(-50%);padding:3px 7px;color:#c1f9ed;background:#092123c9;border-radius:3px;font:11px ui-monospace,monospace;white-space:nowrap}
+#app[data-hit] #reticle{border-color:#ffd29f;box-shadow:0 0 12px #ffc993}
+#app[data-hit] #reticle::after{background:#ffe9ba}
+@media(pointer:coarse){#hud-actions{max-width:96vw;flex-wrap:wrap;justify-content:flex-end}#hud-actions button{padding:5px 7px}#touch-fire{border-color:#f5bb80}}
+#app.terrain-arrival::after{content:"正在校准地表…";position:absolute;inset:0;z-index:8;display:grid;place-content:center;color:#bae1d5;background:#0a1b20;font:500 .9rem system-ui;letter-spacing:.12em}
+
+#entry-glow {
+  position:absolute;inset:0;pointer-events:none;
+  opacity:var(--entry-heat,0);
+  background:radial-gradient(ellipse at 50% 45%,transparent 46%,#ef8b321e 69%,#f4805488 91%,#9f3e3294);
+}
+#flight-stage {
+  position:absolute;
+  inset:133px auto auto 50%;
+  max-width:min(92vw,360px);transform:translateX(-50%);
+  text-align:center;color:#e0f4f0;text-shadow:0 2px 7px #061316;
+  pointer-events:none;z-index:1;
+}
+#flight-stage b {display:block;font-size:.91rem;letter-spacing:.11em}
+#flight-stage small {display:block;margin-top:3px;color:#d2e7df;font-size:.71rem}
+#flight-stage:is([data-phase=entry],[data-phase=flare],[data-phase=settle]) b {color:#ffbf89}
+@media(max-width:740px) {
+  #flight-stage {top:105px}
+  #attitude #bearing {top:158px}
+  #flight-stage b {font-size:.79rem}
+}
+
+@media(max-height:530px) {
+  #flight-stage {top:112px}
+  #attitude #bearing {top:92px}
+}
+
+.map-tabs {display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 .92rem}
+.map-tabs button[aria-pressed="true"] {background:#aee9d8;color:#092120;border-color:#c5f3e5}
+.planet-chart {display:block;width:100%;height:auto;aspect-ratio:860/416;border:1px solid #6d99968c;
+  border-radius:5px;background:#0b171d;margin-bottom:12px}
+.map-link {margin:12px 8px 0 0}
+.map-places {display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+.map-legend {margin:12px 0 0;color:#b8d9d3;font-size:.84rem}
+@media(max-width:520px) {
+  .map-tabs {gap:.32rem}
+  .map-tabs button,.map-places button {font-size:.81rem;padding:7px 8px}
+}

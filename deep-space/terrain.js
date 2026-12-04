@@ -1,6 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import { canvasTexture, seeded } from './mesh.js';
-import { worlds } from './catalog.js?v=2';
+import { worlds } from './catalog.js?v=4';
+import {noctisRelief} from './noctis-atlas.js?v=4';
+import {citySurfaceShader,noctisGround} from './noctis-ground.js?v=2';
 
 const sphereDir = (face, u, v, out) => {
   if (face===0) out.set(1,v,u);
@@ -43,6 +45,21 @@ export function relief(world, d) {
   const scale = world.id==='rime' ? .76 : world.id==='veil' ? 1.32 : 1;
   const peak = (broad-.48)*114 + (massif-.43)*56 + r*r*32 + erosion*11 + (fine-.5)*3.4;
   const landingShelf = T.MathUtils.smoothstep(Math.sqrt(d.distanceToSquared(datum))*world.radius, 32, 104);
+  if(world.id==='noctis'){
+    const upland=(peak*.93+12*Math.sin(x*world.radius*.015)*Math.cos(z*world.radius*.013))*landingShelf;
+    return noctisRelief(world.radius,d,upland);
+  }
+  if(world.id==='veil'&&d.y>.95){
+    const x=d.x*world.radius,z=-d.z*world.radius, range=Math.hypot(x,z);
+    const shoulder=(center,width,high)=>high*Math.exp(-((x-center)**2+(z-169)**2)/(width*width));
+    const upland=shoulder(-113,106,30)+shoulder(156,126,45);
+    const roll=Math.sin(x*.024+z*.015)*4.5+Math.sin(z*.046-x*.018)*2.3;
+    const shelves=(noise(x*.026,0,z*.028,seed)-.5)*2.1;
+    const terrace=(1-T.MathUtils.smoothstep(Math.abs(x),37,69))*
+      T.MathUtils.smoothstep(z,53,88)*(1-T.MathUtils.smoothstep(z,163,196));
+    const valley=T.MathUtils.lerp((upland+roll+shelves)*landingShelf,10.3+(z-95)*.026,terrace);
+    return T.MathUtils.lerp(valley,peak*scale*landingShelf,T.MathUtils.smoothstep(range,238,590));
+  }
   return peak*scale*landingShelf;
 }
 export function surfaceRadius(world, radial) { return world.radius+relief(world,radial); }
@@ -79,23 +96,33 @@ function makeGrain() {
   map.anisotropy=8;
   return map;
 }
-function groundMaterial(world, grain, scan) {
-  const mat = new T.MeshStandardMaterial({roughness:.92,metalness:.045,vertexColors:true});
+function groundMaterial(world, grain, scan, sun, developed) {
+  const mat = new T.MeshStandardMaterial({roughness:.92,metalness:.026,vertexColors:true,envMapIntensity:.46});
   mat.defines={ ROCK_SCALE: world.id==='veil' ? '0.154' : '0.28' };
+  if(world.id==='veil')mat.defines.VEIL_MEADOW=1;
+  if(world.id==='rime')mat.defines.RIME_FROST=1;
+  if(developed)mat.defines.NOCTIS_GROUND=1;
   mat.onBeforeCompile = shader=>{
     Object.assign(shader.uniforms,{
       grit:{value:grain}, surveyColor:scan.color, surveyRelief:scan.relief, rockTint:{value:new T.Color(world.rock)}, dustTint:{value:new T.Color(world.dust)},
       frostTint:{value:new T.Color(world.frost)}, horizonTint:{value:new T.Color(world.air)},
       groundCenter:{value:world.position},
-    });
-    shader.vertexShader = 'varying vec3 vSurface; varying vec3 vWorldN;\n' + shader.vertexShader
+      cloudMap:world.cloudLight.map, cloudTime:world.cloudLight.time,
+      cloudStrength:world.cloudLight.strength, cloudSun:{value:sun}, groundRadius:{value:world.radius},
+    },developed?.uniforms);
+    shader.vertexShader = 'varying vec3 vSurface; varying vec3 vWorldN; varying float vSurfaceRadius;\n' + shader.vertexShader
       .replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
         vSurface=(modelMatrix*vec4(transformed,1.0)).xyz;
+        vSurfaceRadius=length(transformed);
         vWorldN=normalize(mat3(modelMatrix)*objectNormal);`);
     shader.fragmentShader = `uniform sampler2D grit,surveyColor,surveyRelief;
       uniform vec3 rockTint,dustTint,frostTint,horizonTint,groundCenter;
+      uniform sampler2D cloudMap;
+      uniform vec3 cloudSun;
+      uniform float cloudTime,cloudStrength,groundRadius;
       varying vec3 vSurface,vWorldN;
-    ` + shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      varying float vSurfaceRadius;
+    ` + citySurfaceShader + shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 local=vSurface-groundCenter;
       vec3 n=normalize(vWorldN);
       vec3 w=pow(abs(n),vec3(6.0)); w/=max(.0001,w.x+w.y+w.z);
@@ -109,19 +136,64 @@ function groundMaterial(world, grain, scan) {
       stone=mix(stone,frostTint,smoothstep(.62,.87,macro)*.28);
       float scanHeight=.5;
       float fine=1.;
+      vec3 mineralChroma=vec3(1.);
       if(viewRange<510.){
         vec3 texPos=local*ROCK_SCALE;
         vec3 scanned=texture2D(surveyColor,texPos.yz).rgb*w.x+
           texture2D(surveyColor,texPos.xz).rgb*w.y+texture2D(surveyColor,texPos.xy).rgb*w.z;
         float limestone=dot(scanned,vec3(.2126,.7152,.0722));
-        fine=mix(1.,clamp(.76+limestone*1.48,.66,1.38),1.-smoothstep(90.,500.,viewRange));
+        mineralChroma=mix(vec3(1.),clamp(scanned/max(.035,limestone),vec3(.65),vec3(1.45)),.47*(1.-smoothstep(42.,360.,viewRange)));
+        fine=mix(1.,clamp(.56+limestone*2.04,.59,1.46),1.-smoothstep(90.,500.,viewRange));
         if(viewRange<65.)scanHeight=dot(vec3(texture2D(surveyRelief,texPos.yz).r,
           texture2D(surveyRelief,texPos.xz).r,texture2D(surveyRelief,texPos.xy).r),w);
       }
-      float strata=cos((length(local)+macro*12.0)*1.8+sin(local.z*.036)*1.2)*.5+.5;
-      diffuseColor.rgb*=stone*(.94+(macro-.47)*.16+strata*(1.-steep)*.17)*fine;
+      float strata=.5+cos((length(local)+macro*12.0)*1.8+sin(local.z*.036)*1.2)*.5*(1.-smoothstep(80.,550.,viewRange));
+      #ifdef VEIL_MEADOW
+        float meadowVariation=sin(local.x*.176+cos(local.z*.125)*2.6)*sin(local.z*.189+sin(local.x*.072));
+        meadowVariation*=1.-smoothstep(200.,1200.,viewRange);
+        float stain=sin(local.x*.039+local.z*.058)*sin(local.x*.015-local.z*.047);
+        vec3 moss=mix(vec3(.037,.105,.029),vec3(.163,.203,.048),smoothstep(-.65,.9,meadowVariation*.66+stain*.55));
+        vec3 soil=mix(vec3(.15,.119,.086),vec3(.285,.222,.114),clamp(macro*1.15-.10,0.,1.));
+        float track=abs(local.x-5.2*sin((-local.z+2.)*.03));
+        float worn=1.-smoothstep(1.0,2.8,track+(macro-.50)*3.4);
+        worn*=smoothstep(-36.,-28.,-local.z)*(1.-smoothstep(69.,88.,-local.z))*smoothstep(.95,.999,n.y);
+        stone=mix(soil,moss,smoothstep(.56,.93,dot(n,normalize(local)))*(1.-worn*.90));
+        float highland=smoothstep(-12.,85.,vSurfaceRadius-groundRadius);
+        vec3 regional=mix(vec3(.044,.113,.084),vec3(.215,.178,.089),highland);
+        stone=mix(stone,regional,.72*smoothstep(490.,2400.,viewRange));
+        fine=mix(fine,.85+fine*.19,steep*.65);
+      #endif
+      #ifdef RIME_FROST
+        float drift=smoothstep(.24,.8,macro*.60+steep*.53);
+        float wind=sin(macroUV.x*1.6+macroUV.y*.21+macro*3.)*.027;
+        stone=mix(stone,vec3(.61,.71,.77),drift*.88+wind);
+        fine=mix(fine,.95+fine*.055,drift*.89);
+      #endif
+      vec3 groundColor=stone*(.94+(macro-.47)*.16+strata*(1.-steep)*.17)*fine*mineralChroma;
+      #ifdef NOCTIS_GROUND
+        CivilSurface civil=civSurface(local,groundColor,viewRange,fine);
+        groundColor=civil.color;
+      #endif
+      diffuseColor.rgb*=groundColor;
+    `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      // Powder holds a broad highlight. Exposed ice and mineral facets retain a sharper sky reflection.
+      float grainHeight=smoothstep(.24,.82,scanHeight);
+      #ifdef RIME_FROST
+        float exposed=smoothstep(.38,.70,macro+grainHeight*.14-.10)*(1.-drift*.37);
+        roughnessFactor=mix(.87,.27,exposed);
+      #elif defined(VEIL_MEADOW)
+        roughnessFactor=mix(.59,.96,clamp(steep*.63+grainHeight*.40,0.,1.));
+      #else
+        roughnessFactor=mix(.54,.94,clamp(dust*.83+grainHeight*.30,0.,1.));
+      #endif
+      #ifdef NOCTIS_GROUND
+        roughnessFactor=mix(roughnessFactor,civil.roughness,civil.coverage);
+      #endif
     `).replace('#include <normal_fragment_maps>',`
       float roughRelief=scanHeight*.055*(1.-smoothstep(10.,62.,viewRange));
+      #ifdef NOCTIS_GROUND
+        roughRelief=mix(roughRelief,civil.emboss*(1.-smoothstep(12.,36.,viewRange)),civil.coverage);
+      #endif
       vec2 slope=vec2(dFdx(roughRelief),dFdy(roughRelief));
       if(viewRange<65.){
         vec3 sigmaX=dFdx(-vViewPosition),sigmaY=dFdy(-vViewPosition);
@@ -129,10 +201,51 @@ function groundMaterial(world, grain, scan) {
         float determinant=dot(sigmaX,r1);
         if(abs(determinant)>1e-10)normal=normalize(abs(determinant)*normal-sign(determinant)*(slope.x*r1+slope.y*r2));
       }
+    `).replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      #ifdef NOCTIS_GROUND
+        if(cityMirrorStrength>0.&&civil.wet>.001){
+          vec4 mirror=cityProjection*vec4(vSurface,1.);
+          vec2 im=mirror.xy/max(.001,mirror.w)*.5+.5;
+          float edge=1.-smoothstep(.38,.50,max(abs(im.x-.5),abs(im.y-.5)));
+          float ripple=texture2D(grit,local.xz*.62).r-.5;
+          vec3 bounce=texture2D(cityMirror,im+vec2(ripple*.009,ripple*.003)).rgb;
+          float grazing=1.-max(0.,dot(normalize(vViewPosition),mat3(viewMatrix)*vec3(0.,1.,0.)));
+          if(mirror.w>0.)totalEmissiveRadiance+=bounce*edge*civil.wet*cityMirrorStrength*(.27+.73*grazing*grazing);
+        }
+      #endif
+    `).replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      #ifdef VEIL_MEADOW
+        if(cloudStrength>.0&&viewRange<2000.){
+          vec3 surfaceUp=normalize(local);
+          float lightProjection=dot(local,cloudSun);
+          float layer=groundRadius+158.;
+          float trace=sqrt(max(.001,lightProjection*lightProjection+layer*layer-dot(local,local)))-lightProjection;
+          vec3 cloudPoint=local+cloudSun*trace;
+          vec3 axis=abs(surfaceUp.y)<.82?vec3(0.,1.,0.):vec3(0.,0.,1.);
+          vec3 east=normalize(cross(axis,surfaceUp)), north=cross(surfaceUp,east);
+          vec2 coordinates=vec2(dot(cloudPoint,east),dot(cloudPoint,north))*.00196+vec2(.283,.437);
+          coordinates+=vec2(cloudTime*.00013,cloudTime*.000053);
+          vec2 cloud=texture2D(cloudMap,coordinates).rg;
+          float occlusion=smoothstep(.429,.565,cloud.x+(cloud.y-.5)*.113);
+          float shade=1.-occlusion*cloudStrength*.43*smoothstep(.03,.39,dot(surfaceUp,cloudSun));
+          reflectedLight.directDiffuse*=shade;
+          reflectedLight.directSpecular*=shade;
+        }
+      #endif
     `).replace('#include <opaque_fragment>',`
       float air=1.-exp(-length(vViewPosition)*.00021);
       float nearGround=1.-smoothstep(60.,1250.,length(cameraPosition-groundCenter)-length(local));
-      outgoingLight=mix(outgoingLight,horizonTint*.42,air*nearGround*.31);
+      #ifdef VEIL_MEADOW
+        float aerial=1.-exp(-length(vViewPosition)*.0019);
+        outgoingLight=mix(outgoingLight,vec3(.255,.398,.56),aerial*nearGround*.65);
+      #elif defined(RIME_FROST)
+        float windHaze=1.-exp(-viewRange*.0026);
+        outgoingLight=mix(outgoingLight,vec3(.39,.48,.56),windHaze*nearGround*.57);
+      #else
+        outgoingLight=mix(outgoingLight,horizonTint*.42,air*nearGround*.31);
+      #endif
       #include <opaque_fragment>`);
   };
   return mat;
@@ -186,11 +299,11 @@ function patchGeometry(world,face,u,v,size,lod) {
   return geometry;
 }
 
-function terrain(world, scene, grain, scan) {
+function terrain(world, scene, grain, scan, sun, developed) {
   const parent = new T.Group();
   parent.position.copy(world.position);
   scene.add(parent);
-  const mat = groundMaterial(world,grain,scan);
+  const mat = groundMaterial(world,grain,scan,sun,developed);
   const cache=new Map(), visible=new Set(), pending=[];
   const target=new T.Vector3(), center=new T.Vector3();
   let epoch=0, maxDetail=0;
@@ -245,6 +358,7 @@ function terrain(world, scene, grain, scan) {
   return {
     update(position,focus){
       target.copy(position).sub(world.position);
+      developed?.update(target);
       maxDetail=focus ? 8 : 2;
       epoch++;
       reconcile();
@@ -342,7 +456,9 @@ function sky(scene,sun) {
   const stars=new T.BufferGeometry();
   stars.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   stars.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  scene.add(new T.Points(stars,new T.PointsMaterial({vertexColors:true,size:1,sizeAttenuation:false,toneMapped:false})));
+  const constellations=new T.Points(stars,new T.PointsMaterial({vertexColors:true,size:1,
+    sizeAttenuation:false,toneMapped:false,transparent:true,depthWrite:false}));
+  scene.add(constellations);
   const starMat=new T.MeshBasicMaterial({color:0xffe3a9,toneMapped:false});
   const star=new T.Mesh(new T.SphereGeometry(340,24,16),starMat);
   star.position.copy(sun).multiplyScalar(45500);scene.add(star);
@@ -353,35 +469,62 @@ function sky(scene,sun) {
   });
   const sprite=new T.Sprite(new T.SpriteMaterial({map:flare,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));
   sprite.position.copy(star.position).multiplyScalar(.993);sprite.scale.set(3550,3550,1);scene.add(sprite);
+  return {constellations,star,sprite};
 }
-function rings(scene,world) {
+function rings(scene,world,sun) {
   const geometry=new T.RingGeometry(world.radius*1.40,world.radius*2.06,160,16);
   const positions=geometry.attributes.position, uv=geometry.attributes.uv;
   for(let i=0;i<positions.count;i++)uv.setXY(i,(Math.hypot(positions.getX(i),positions.getY(i))/world.radius-1.4)/.66,.5);
   const bands=canvasTexture(512,8,ctx=>{
     const random=seeded(79);
     for(let i=0;i<512;i++){
-      ctx.fillStyle=`rgba(218,218,178,${Math.sin(i*.03)**2*.25+random()*.22})`;
+      const width=i/512, gaps=Math.min(...[.231,.273,.576,.719,.884].map(v=>Math.abs(v-width)));
+      const profile=T.MathUtils.smoothstep(width,0,.035)*(1-T.MathUtils.smoothstep(width,.91,1));
+      const opacity=T.MathUtils.smoothstep(gaps,.001,.012)*profile*
+        (.090+Math.sin(i*.036)**2*.49+Math.sin(i*.29)**2*.074+random()*.16);
+      const red=170+Math.round(35*Math.sin(i*.013)**2);
+      ctx.fillStyle=`rgba(${red},${red+22},232,${opacity})`;
       ctx.fillRect(i,0,1,8);
     }
   });
-  const ring=new T.Mesh(geometry,new T.MeshBasicMaterial({map:bands,transparent:true,side:T.DoubleSide,depthWrite:false,toneMapped:false}));
+  const material=new T.MeshBasicMaterial({map:bands,transparent:true,side:T.DoubleSide,depthWrite:false});
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{ringSun:{value:sun},ringCenter:{value:world.position},shadowRadius:{value:world.radius}});
+    shader.vertexShader='varying vec3 ringPoint;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',`
+      #include <worldpos_vertex>
+      ringPoint=(modelMatrix*vec4(transformed,1.0)).xyz;`);
+    shader.fragmentShader='varying vec3 ringPoint; uniform vec3 ringSun, ringCenter; uniform float shadowRadius;\n'+
+      shader.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 radial=ringPoint-ringCenter;
+        float behind=dot(radial,ringSun);
+        float offset=length(radial-ringSun*behind);
+        float shade=behind<.0?mix(.13,1.,smoothstep(shadowRadius*.96,shadowRadius*1.04,offset)):1.;
+        float scatter=pow(max(.0,dot(normalize(ringPoint-cameraPosition),ringSun)),4.);
+        outgoingLight*=shade*(.77+scatter*.62);
+        diffuseColor.a*=.82+scatter*.18;
+        #include <opaque_fragment>`);
+  };
+  const ring=new T.Mesh(geometry,material);
   ring.rotation.set(1.11,.44,-.16);ring.position.copy(world.position);scene.add(ring);
 }
 export function createSystem(scene, onSurfaceReady) {
   const loader=new T.TextureLoader();
   const sun=new T.Vector3(-.63,.48,.44).normalize();
-  sky(scene,sun);
+  const backdrop=sky(scene,sun);
   const grain=makeGrain();
   const planets=worlds.map(entry=>{
     const world={...entry,position:new T.Vector3(...entry.center),up:new T.Vector3(0,1,0)};
+    world.cloudLight={map:{value:grain},time:{value:0},strength:{value:0}};
+    const developed=world.id==='noctis'?noctisGround(grain):null;
+    if(developed)world.streetReflection=developed.reflection;
     const scan={color:{value:grain},relief:{value:grain}};
     let requested=false;
     world.loadSurface=()=>{
       if(requested)return;
       requested=true;
+      developed?.load();
       Promise.all(['color','relief'].map(kind=>
-        loader.loadAsync(new URL(`textures/${world.id}-${kind}.webp`, import.meta.url).href)
+        loader.loadAsync(new URL(`textures/${world.id==='noctis'?'rime':world.id}-${kind}.webp`, import.meta.url).href)
           .then(texture=>({kind,texture})).catch(()=>null)))
         .then(results=>{
           for(const result of results){
@@ -395,9 +538,9 @@ export function createSystem(scene, onSurfaceReady) {
           if(results.some(Boolean))onSurfaceReady(world);
         });
     };
-    Object.assign(world,terrain(world,scene,grain,scan));
+    Object.assign(world,terrain(world,scene,grain,scan,sun,developed));
     atmosphere(world,scene,sun);
-    if(world.id==='veil')rings(scene,world);
+    if(world.id==='veil')rings(scene,world,sun);
     return world;
   });
   const light=new T.DirectionalLight(0xffe5c0,3.1);
@@ -405,8 +548,9 @@ export function createSystem(scene, onSurfaceReady) {
   light.castShadow=true;light.shadow.mapSize.set(1536,1536);
   Object.assign(light.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:20,far:285});
   light.shadow.normalBias=.10;
-  scene.add(light,light.target,new T.HemisphereLight(0xc5dcea,0x796e5d,.94));
-  return {planets,sun,light};
+  const fill=new T.HemisphereLight(0xc5dcea,0x796e5d,.65);
+  scene.add(light,light.target,fill);
+  return {planets,sun,light,fill,backdrop};
 }
 export function nearestPlanet(planets,position) {
   return planets.reduce((nearest,world)=> !nearest || position.distanceTo(world.position)-world.radius

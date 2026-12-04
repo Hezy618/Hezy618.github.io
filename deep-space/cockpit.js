@@ -16,7 +16,8 @@ function instruments(ctx, data, axes) {
   ctx.font='bold 19px monospace';ctx.fillStyle='#9cbcb2';
   ctx.fillText('WM-04  /  FLIGHT SYSTEMS',29,40);
   ctx.fillStyle=data.landed?'#accb9f':data.braking?'#ffd39a':'#a4e0d2';
-  ctx.textAlign='right';ctx.fillText(data.landed?'GEAR DOWN':data.braking?'BRAKING':data.cruise?'CRUISE':'MANUAL',989,40);
+  const status={ignition:'ENGINE SPOOL',liftoff:'VTOL',climb:'DEPARTURE',space:'TRANSFER',capture:'CAPTURE',deorbit:'DEORBIT',entry:'ENTRY',flare:'FLARE',settle:'TOUCHDOWN'}[data.phase];
+  ctx.textAlign='right';ctx.fillText(data.landed?'GEAR DOWN':data.braking?'BRAKING':status||(data.gear>.9?'GEAR DOWN':'MANUAL'),989,40);
   ctx.textAlign='left';
   const metric=(x,name,value,unit)=>{
     ctx.font='bold 18px monospace';ctx.fillStyle='#9cbcb2';ctx.fillText(name,x,84);
@@ -36,12 +37,15 @@ function instruments(ctx, data, axes) {
 
 export function makeCockpit(paint) {
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.05,22);
-  const soft=new T.DirectionalLight(0xffdfb5,1.6);
+  const soft=new T.DirectionalLight(0xffdfb5,1.6), panelGlow=new T.PointLight(0x80d2de,.88,2.6,2);
   soft.position.set(-2.4,3,1.4);
-  scene.add(soft,new T.HemisphereLight(0xa9cbd3,0x555d56,1.88));
-  const charcoal=new T.MeshStandardMaterial({color:0x252e31,roughness:.81,metalness:.3});
-  const shell=new T.MeshStandardMaterial({color:0x4c5a59,roughness:.66,metalness:.41});
-  const grip=new T.MeshStandardMaterial({color:0x192223,roughness:.94,metalness:.055});
+  panelGlow.position.set(0,-.34,-1.28);
+  const fill=new T.HemisphereLight(0xa9cbd3,0x626b70,1.42);
+  scene.add(soft,fill,panelGlow);
+  const charcoal=paint.dark.clone(),shell=paint.alloy.clone(),grip=paint.rubber.clone();
+  charcoal.color.setHex(0x323a40);charcoal.roughness=.72;
+  shell.color.setHex(0x657478);shell.roughness=.47;shell.metalness=.28;
+  grip.color.setHex(0x1d282d);
   const line=new T.MeshBasicMaterial({color:0x588a7c});
   const keyLight=new T.MeshBasicMaterial({color:0xe1a778});
   const dashboard=new T.Group(), canopy=new T.Group();
@@ -56,6 +60,10 @@ export function makeCockpit(paint) {
   let ctx;
   const screen=canvasTexture(1024,240,context=>{ctx=context;});
   mesh(monitor,new T.PlaneGeometry(1.49,.348),new T.MeshBasicMaterial({map:screen,toneMapped:false}),0,0,.116);
+  const rim=new T.MeshPhysicalMaterial({color:0x3d484b,roughness:.46,metalness:.27,clearcoat:.36});
+  trim(canopy,charcoal,0,.84,-1.72,2.68,.115,.20,.048);
+  trim(canopy,paint.gold,0,.774,-1.656,1.84,.018,.027,.008);
+  const screwGeo=new T.CylinderGeometry(.015,.016,.008,10).rotateX(Math.PI*.5);
   for(const sign of [-1,1]){
     trim(dashboard,shell,sign*.95,-.65,-1.46,.25,.13,.49,.04).rotation.z=sign*-.10;
     for(let i=0;i<5;i++)block(dashboard,i===3?keyLight:line,sign*(.86+(i%2)*.083),-.623+Math.floor(i/2)*.027,-1.196,.034,.017,.011);
@@ -63,6 +71,24 @@ export function makeCockpit(paint) {
     tube(canopy,charcoal,strut,.096);
     tube(canopy,shell,[[sign*.635,-.81,-1.43],[sign*.817,-.426,-1.701],[sign*.859,.442,-1.773],[sign*.625,.856,-1.71]],.023);
     tube(canopy,line,[[sign*.78,-.542,-1.63],[sign*.841,-.341,-1.71],[sign*.853,-.19,-1.724]],.008);
+    for(const y of [-.196,.196])mesh(monitor,screwGeo,shell,sign*.79,y,.091);
+    const sidePanel=new T.Group();
+    sidePanel.position.set(sign*1.09,-.66,-1.14);
+    sidePanel.rotation.set(-.43,sign*-.23,sign*-.11);dashboard.add(sidePanel);
+    trim(sidePanel,rim,0,0,0,.46,.306,.17,.054);
+    trim(sidePanel,grip,0,.01,.087,.38,.237,.028,.013);
+    const plate=canvasTexture(192,116,ctx=>{
+      ctx.fillStyle='#0b161b';ctx.fillRect(0,0,192,116);
+      ctx.font='700 14px monospace';ctx.fillStyle='#96bbc9';
+      ctx.fillText(sign<0?'BUS / 02':'AVIONICS',13,22);
+      ctx.strokeStyle='#416572';ctx.strokeRect(12,32,168,65);
+      for(let i=0;i<7;i++){
+        const height=13+((i*17+9)%43);
+        ctx.fillStyle=i===5?'#deb982':'#6a9ca8';
+        ctx.fillRect(25+i*22,88-height,10,height);
+      }
+    });
+    mesh(sidePanel,new T.PlaneGeometry(.35,.205),new T.MeshBasicMaterial({map:plate,toneMapped:false}),0,.016,.106);
   }
   const yoke=new T.Group();yoke.name='Flight yoke';yoke.position.set(.25,-.714,-1.32);dashboard.add(yoke);
   tube(yoke,shell,[[0,-.02,.12],[0,.18,.02],[0,.235,-.03]],.042);
@@ -84,12 +110,19 @@ export function makeCockpit(paint) {
 
   const axes={forward:0,side:0,lift:0};
   let old='',displayAt=0;
+  const view=new T.Quaternion();
   return {
     scene,camera,
     resize(aspect){
       camera.aspect=aspect;camera.updateProjectionMatrix();
       canopy.scale.x=Math.max(.53,aspect);
       dashboard.scale.x=Math.min(1.05,Math.max(.52,aspect*1.27));
+    },
+    illuminate(sun,orientation,kind){
+      soft.position.copy(sun).applyQuaternion(view.copy(orientation).invert());
+      soft.intensity=kind==='port'?.9:kind==='space'?1.5:2;
+      fill.intensity=kind==='space'?1.08:1.45;
+      soft.color.setHex(kind==='port'?0xffc994:kind==='frost'?0xe6f3ff:0xffe0ba);
     },
     update(dt, now, controls, telemetry) {
       axes.forward=T.MathUtils.damp(axes.forward,controls.forward,14,dt);
