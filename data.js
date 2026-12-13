@@ -41,7 +41,7 @@ const SITE = {
 
   /* ---------- About Me 简介（支持多段） ---------- */
   bio: [
-    "Hi, I’m Zhongyu He, a master’s student in the Department of Computer Science and Technology at Xiamen University (Class of 2027). My research focuses on LLM agents and agentic reinforcement learning (Agentic RL), and I completed a six-month internship as an LLM algorithm engineer at Meituan.",
+    "Hi, I’m Zhongyu He, a master’s student in the Department of Computer Science and Technology at Xiamen University. My research focuses on LLM agents and Agentic RL, and I completed a six-month internship as an LLM algorithm engineer at Meituan.",
   ],
 
   /* ---------- 经历时间线（按开始时间倒序，求学和实习用同一结构） ---------- */
